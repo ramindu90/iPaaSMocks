@@ -19,7 +19,7 @@ AS-2024-0877 €1,200 → requestPaymentPlan. Rules: see the k8s demo's
 `use_cases/tax/mock_tax_backend/openapi-specs.md`.
 
 Consumed by WSO2 Agent Manager as an MCP proxy upstream — runbook:
-GitHub `ramindu90/amp-demo-agents`, folder `tax/` (README).
+GitHub `ramindu90/amp-python-agents`, folder `tax/` (README).
 
 Local run: `bal run`, then
 
