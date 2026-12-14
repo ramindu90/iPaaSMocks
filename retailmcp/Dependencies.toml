@@ -5,7 +5,7 @@
 
 [ballerina]
 dependencies-toml-version = "2"
-distribution-version = "2201.14.1"
+distribution-version = "2201.13.4"
 
 [[package]]
 org = "ballerina"
@@ -41,7 +41,7 @@ dependencies = [
 [[package]]
 org = "ballerina"
 name = "crypto"
-version = "2.13.0"
+version = "2.12.1"
 dependencies = [
 	{org = "ballerina", name = "jballerina.java"},
 	{org = "ballerina", name = "time"}
@@ -70,7 +70,7 @@ dependencies = [
 [[package]]
 org = "ballerina"
 name = "http"
-version = "2.18.2"
+version = "2.16.6"
 dependencies = [
 	{org = "ballerina", name = "auth"},
 	{org = "ballerina", name = "cache"},
@@ -251,7 +251,7 @@ dependencies = [
 [[package]]
 org = "ballerina"
 name = "observe"
-version = "1.8.0"
+version = "1.7.2"
 dependencies = [
 	{org = "ballerina", name = "jballerina.java"}
 ]
@@ -267,12 +267,23 @@ dependencies = [
 
 [[package]]
 org = "ballerina"
-name = "task"
-version = "2.11.4"
+name = "random"
+version = "1.7.0"
 dependencies = [
 	{org = "ballerina", name = "jballerina.java"},
-	{org = "ballerina", name = "time"},
-	{org = "ballerina", name = "uuid"}
+	{org = "ballerina", name = "time"}
+]
+modules = [
+	{org = "ballerina", packageName = "random", moduleName = "random"}
+]
+
+[[package]]
+org = "ballerina"
+name = "task"
+version = "2.7.0"
+dependencies = [
+	{org = "ballerina", name = "jballerina.java"},
+	{org = "ballerina", name = "time"}
 ]
 
 [[package]]
@@ -281,9 +292,6 @@ name = "time"
 version = "2.8.4"
 dependencies = [
 	{org = "ballerina", name = "jballerina.java"}
-]
-modules = [
-	{org = "ballerina", packageName = "time", moduleName = "time"}
 ]
 
 [[package]]
@@ -311,7 +319,7 @@ name = "retailmcp"
 version = "0.1.0"
 dependencies = [
 	{org = "ballerina", name = "mcp"},
-	{org = "ballerina", name = "time"}
+	{org = "ballerina", name = "random"}
 ]
 modules = [
 	{org = "ramindu", packageName = "retailmcp", moduleName = "retailmcp"}

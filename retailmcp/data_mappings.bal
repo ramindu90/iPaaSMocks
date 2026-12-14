@@ -1,4 +1,4 @@
-// Nordvik Studio mock data (in memory, reset on every restart).
+// Nordvik Studio mock data (read-only: the server is stateless, actions never change it).
 //
 // Login users (provisioned in IS by setup-is-identity-resources.sh from identity.json) are keyed by the
 // email IS uses as their username; the rest are demo customers for the employee "all orders" view.

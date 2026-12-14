@@ -2,23 +2,19 @@
 // Functions return a plain string for "not found / not allowed" so both callers can pass
 // it straight back (REST wraps it in ErrorResponse, MCP returns it as the tool result).
 //
-// Return checks are deliberately insurance-style, with NO date windows (a short demo cannot wait 30 days):
-// the receipt (order) must exist and belong to the customer, the item must be on it and not returned yet,
-// and the amount must be > €0 and at most the price paid. Whether it is refunded automatically (≤ €100) or
-// reviewed by a Returns Agent is the return-refund workflow's decision, not the backend's.
-import ballerina/time;
+// STATELESS: the seeded data (data_mappings.bal) is read-only. The action tools validate their input and
+// answer with a fresh random number, but store nothing: a placed order or a started return does not show up
+// in getOrders / getReturns afterwards, and every return is accepted for any order number in the NV-1234
+// format (no ownership, "already returned" or date checks). Whether a return is refunded automatically
+// (≤ €100) or reviewed by a Returns Agent is the return-refund workflow's decision, not the backend's.
+import ballerina/random;
 
-function today() returns string => time:utcToString(time:utcNow()).substring(0, 10);
+// Order numbers are "NV-" + 4 digits (NV-4675); return ids "RET-" + 4 digits.
+final string:RegExp ORDER_ID = re `NV-[0-9]{4}`;
+final string:RegExp RETURN_ID = re `RET-[0-9]{4}`;
 
-// New order / return numbers continue after the seeded ones (in memory, so they restart with the data).
-int nextId = 2001;
-
-function newId(string prefix) returns string {
-    lock {
-        nextId += 1;
-        return prefix + "-" + (nextId - 1).toString();
-    }
-}
+function randomId(string prefix) returns string =>
+    prefix + "-" + (checkpanic random:createIntInRange(1000, 10000)).toString();
 
 // "€1,249" / "€42.50" — decimal:toString() would give "1.249E+3" after arithmetic.
 function eur(decimal d) returns string {
@@ -85,42 +81,12 @@ function placeOrderOf(string username, string sku, string size) returns SuccessR
         string[] inStock = from [string, int] [s, n] in p.stock.entries() where n > 0 select s;
         return string `${p.name} (${p.colour}) is sold out in size ${sz}. In stock: ${inStock.length() == 0 ? "none" : string:'join(", ", ...inStock)}.`;
     }
-    p.stock[sz] = units - 1;
-    string id = newId("NV");
-    Order[] orders = orderDatabase[username] ?: [];
-    orders.unshift({orderId: id, orderDate: today(), channel: "ONLINE", store: "Online", status: "PLACED",
-        items: [{sku: p.sku, name: p.name, colour: p.colour, size: sz, priceEur: p.priceEur, returnStatus: "NONE"}],
-        totalEur: p.priceEur});
-    orderDatabase[username] = orders;
+    string id = randomId("NV");
     return {message: string `Order ${id} placed: ${p.name} (${p.colour}, ${sz}) for ${eur(p.priceEur)}, paid with the card on file. Delivered to ${m.fullName}'s home address.`,
         success: true, id};
 }
 
 final string[] & readonly RETURN_REASONS = ["DAMAGED", "WRONG_ITEM", "NOT_AS_DESCRIBED", "CHANGED_MIND"];
-
-// The order (receipt) + item a return refers to, after the ownership checks.
-function findOrderItem(string username, string orderId, string sku) returns [Order, OrderItem]|string {
-    string oid = orderId.trim().toUpperAscii();
-    Order[] own = orderDatabase[username] ?: [];
-    foreach Order o in own {
-        if o.orderId == oid {
-            foreach OrderItem it in o.items {
-                if it.sku == sku.trim().toUpperAscii() {
-                    return [o, it];
-                }
-            }
-            return string `Item ${sku} is not on order ${oid}. Items: ${string:'join(", ", ...o.items.map(i => i.sku + " " + i.name))}.`;
-        }
-    }
-    foreach Order[] others in orderDatabase {
-        foreach Order o in others {
-            if o.orderId == oid {
-                return string `Order ${oid} does not belong to ${username}; a return needs the customer's own receipt.`;
-            }
-        }
-    }
-    return string `No order ${oid} found. ${username}'s orders: ${own.length() == 0 ? "none" : string:'join(", ", ...own.map(o => o.orderId))}.`;
-}
 
 function startReturnOf(string username, string orderId, string sku, string reason, string description, decimal? amountEur)
         returns SuccessResponse|string {
@@ -128,31 +94,22 @@ function startReturnOf(string username, string orderId, string sku, string reaso
     if m is string {
         return m;
     }
-    [Order, OrderItem]|string found = findOrderItem(username, orderId, sku);
-    if found is string {
-        return found;
-    }
-    var [o, item] = found;
-    if item.returnStatus != "NONE" {
-        return string `${item.name} on order ${o.orderId} cannot be returned again: its return status is ${item.returnStatus}.`;
+    string oid = orderId.trim().toUpperAscii();
+    if !ORDER_ID.isFullMatch(oid) {
+        return string `${orderId} is not a valid order number: order numbers are NV- followed by 4 digits, e.g. NV-4675.`;
     }
     string r = reason.trim().toUpperAscii();
     if RETURN_REASONS.indexOf(r) is () {
         return string `Unknown reason ${reason}. Reasons: ${string:'join(", ", ...RETURN_REASONS)}.`;
     }
-    decimal amount = amountEur ?: item.priceEur;
-    if amount <= 0d || amount > item.priceEur {
-        return string `The refund amount must be more than €0 and at most the ${eur(item.priceEur)} paid for ${item.name}.`;
+    Product? p = productCatalog[sku.trim().toUpperAscii()];
+    decimal? amount = amountEur ?: p?.priceEur;
+    if amount is decimal && amount <= 0d {
+        return "The refund amount must be more than €0.";
     }
-    string id = newId("RET");
-    string pickupBy = o.channel == "ONLINE" ? SWIFTPARCEL : "In store";
-    ReturnRequest[] rs = returnDatabase[username] ?: [];
-    rs.unshift({returnId: id, orderId: o.orderId, sku: item.sku, itemName: item.name, reason: r, description,
-        amountEur: amount, submittedDate: today(), pickupBy, status: "PENDING"});
-    returnDatabase[username] = rs;
-    item.returnStatus = "RETURN_REQUESTED";
-    return {message: string `Return ${id} for ${item.name} (${eur(amount)}) on order ${o.orderId} submitted and pending review. ${
-        pickupBy == SWIFTPARCEL ? "SwiftParcel Logistics will collect the parcel." : "Bring the item to any Nordvik store."}`,
+    string id = randomId("RET");
+    string itemName = p is () ? sku.trim() : p.name;
+    return {message: string `Return ${id} for ${itemName}${amount is decimal ? " (" + eur(amount) + ")" : ""} on order ${oid} submitted and pending review. SwiftParcel Logistics will collect the parcel, or bring the item to any Nordvik store.`,
         success: true, id};
 }
 
@@ -219,20 +176,9 @@ function updateReturn(string returnId, string status) returns string {
     if RETURN_STATUSES.indexOf(st) is () {
         return "Invalid status " + status + ". Valid: " + string:'join(", ", ...RETURN_STATUSES);
     }
-    foreach [string, ReturnRequest[]] [username, rs] in returnDatabase.entries() {
-        foreach ReturnRequest r in rs {
-            if r.returnId == returnId.trim().toUpperAscii() {
-                r.status = st;
-                // keep the order line in step, so a refunded item cannot be returned twice
-                [Order, OrderItem]|string found = findOrderItem(username, r.orderId, r.sku);
-                if found is [Order, OrderItem] {
-                    found[1].returnStatus = st == "REJECTED" ? "RETURN_REJECTED"
-                        : st == "PENDING" ? "RETURN_REQUESTED" : "RETURNED";
-                }
-                string name = (memberDatabase[username]?.fullName) ?: username;
-                return string `Return ${r.returnId} (${name}, ${r.itemName}, ${eur(r.amountEur)}) updated to ${st}.`;
-            }
-        }
+    string rid = returnId.trim().toUpperAscii();
+    if !RETURN_ID.isFullMatch(rid) {
+        return string `${returnId} is not a valid return id: return ids are RET- followed by 4 digits, e.g. RET-2001.`;
     }
-    return "Return not found: " + returnId;
+    return string `Return ${rid} updated to ${st}.`;
 }

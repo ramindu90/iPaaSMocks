@@ -55,7 +55,7 @@ service mcp:Service /mcp on new mcp:StreamableHttpListener(8084) {
     // ─── Customer actions (user_action — only on the customer's behalf, OBO) ─
 
     @mcp:Tool {
-        description: "Buy one product for the customer: SKU (from searchProducts) and size. Places an ONLINE order paid with the card on file and returns the new order number. Fails if the size is sold out or does not exist."
+        description: "Buy one product for the customer: SKU (from searchProducts) and size. Places an ONLINE order paid with the card on file and returns a new order number (NV- + 4 digits). Fails if the size is sold out or does not exist. Stateless: the order is not stored, so it does not appear in getOrders."
     }
     remote function placeOrder(string username, string sku, string size) returns string {
         SuccessResponse|string r = placeOrderOf(username, sku, size);
@@ -63,7 +63,7 @@ service mcp:Service /mcp on new mcp:StreamableHttpListener(8084) {
     }
 
     @mcp:Tool {
-        description: "Start a return of one item from one of the customer's own orders: order number (the receipt), SKU of the item, reason (DAMAGED, WRONG_ITEM, NOT_AS_DESCRIBED or CHANGED_MIND), a short description, and the refund amount in EUR (pass 0 for the full price paid). Checks that the order is the customer's, the item is on it and not returned already, and the amount is at most the price paid. Creates a PENDING return; Nordvik's return-refund workflow refunds up to €100 automatically and sends larger amounts to a Returns Agent."
+        description: "Start a return of one item: order number (the receipt, NV- followed by 4 digits, e.g. NV-4675), SKU of the item, reason (DAMAGED, WRONG_ITEM, NOT_AS_DESCRIBED or CHANGED_MIND), a short description, and the refund amount in EUR (pass 0 for the full price). Any order number in that format is accepted; other formats are refused. Returns a new return id (RET- + 4 digits) with status PENDING (stateless: it is not stored, so it does not appear in getReturns); Nordvik's return-refund workflow refunds up to €100 automatically and sends larger amounts to a Returns Agent."
     }
     remote function startReturn(string username, string orderId, string sku, string reason, string description,
             decimal amountEur) returns string {
@@ -88,7 +88,7 @@ service mcp:Service /mcp on new mcp:StreamableHttpListener(8084) {
     }
 
     @mcp:Tool {
-        description: "Update a return's status by return id: PENDING, APPROVED, REJECTED or REFUNDED. The order line follows (RETURNED, or RETURN_REJECTED). Store Finance (manager) action."
+        description: "Update a return's status by return id (RET- followed by 4 digits): PENDING, APPROVED, REJECTED or REFUNDED. Stateless: confirms the update without storing it. Store Finance (manager) action."
     }
     remote function updateReturnStatus(string returnId, string status) returns string {
         return updateReturn(returnId, status);
